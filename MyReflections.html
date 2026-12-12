@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reflections</title>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Inter:wght@400;500;600&family=Amiri&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16121b);--ink:light-dark(#1d1b24,#efeaf3);--mute:light-dark(#6b6475,#a79fb2);--plum:#3b2a4a;--acc:#ff7a59;--line:light-dark(#e6e0ec,#33293d)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.prose{font-family:Newsreader,Amiri,Georgia,serif}
+[dir=rtl]{font-family:Amiri,Newsreader,serif}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{background:var(--plum);color:#f6eef9;position:relative;overflow:hidden}
+header .wrap{position:relative;z-index:1;display:flex;flex-direction:column;justify-content:flex-end;min-height:min(44vh,380px);padding-bottom:28px}
+header svg{position:absolute;inset:0;width:100%;height:100%}
+header h1{font-size:clamp(36px,6vw,56px);line-height:1.05;margin:0;font-weight:500}
+header p{margin:8px 0 0;color:#e2d3ea;max-width:60ch}
+main{padding:28px 0 60px}
+.col{max-width:780px}
+.search{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 14px;background:var(--bg);color:inherit;font:16px Inter,sans-serif;margin-bottom:18px}
+.search:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.month{font:600 14px Inter,sans-serif;color:var(--mute);margin:28px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+ul.posts{list-style:none;margin:0;padding:0}
+ul.posts li{position:relative;padding:10px 0 18px 30px}
+ul.posts li::before{content:"";position:absolute;left:4px;top:19px;width:10px;height:10px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 22%,transparent)}
+ul.posts li::after{content:"";position:absolute;left:8.5px;top:36px;bottom:0;width:1px;background:var(--line)}
+ul.posts li:last-child::after{display:none}
+h2{font-size:24px;line-height:1.2;margin:0 0 2px;font-weight:500}
+.meta{font-size:14px;color:var(--mute)}
+.prose{font-size:19px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px}
+.excerpt{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.more{background:none;border:0;padding:0;color:var(--acc);font:600 16px Inter,sans-serif;min-height:36px;cursor:pointer}
+.empty{padding:40px 0;color:var(--mute);font:20px/1.5 Newsreader,serif}
+</style>
+</head>
+<body>
+<header>
+  <svg viewBox="0 0 1200 400" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b2a4a"/><stop offset=".75" stop-color="#7a4a6a"/><stop offset="1" stop-color="#ff9a76"/></linearGradient></defs>
+    <rect width="1200" height="400" fill="url(#sky)"/>
+    <circle cx="880" cy="330" r="90" fill="#ffc9a8" opacity=".9"/>
+    <path d="M0 320 Q200 280 420 310 T820 300 T1200 290 V400 H0Z" fill="#2a1e35" opacity=".85"/>
+    <rect y="340" width="1200" height="60" fill="#1f1628"/>
+    <g fill="#ffc9a8" opacity=".45"><rect x="800" y="352" width="160" height="3" rx="1.5"/><rect x="825" y="364" width="110" height="3" rx="1.5"/><rect x="850" y="376" width="60" height="3" rx="1.5"/></g>
+  </svg>
+  <div class="wrap">
+    <h1>Reflections</h1>
+    <p>A quiet place to think out loud — one entry a day, or whenever something is worth keeping.</p>
+  </div>
+</header>
+<main class="wrap"><div class="col">
+  <input class="search" id="q" type="search" placeholder="Search reflections" aria-label="Search">
+  <div id="list"><p class="empty">Loading reflections…</p></div>
+</div></main>
+<script>
+{
+const API = 'https://script.google.com/macros/s/AKfycbyfsxmc0lSzqjqQ7tlrYqzV8IlttQmwrXu4Ci4pIks4meXEGW8kWPAg6YaEkLj7C6g/exec?format=json';
+let posts = [];
+const $ = id => document.getElementById(id);
+const parse = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+const fmt = s => parse(s).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+const monthName = s => parse(s).toLocaleDateString(undefined,{month:'long',year:'numeric'});
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const words = s => (s.trim().match(/\S+/g) || []).length;
+const open = new Set();
+
+function render(){
+  const q = $('q').value.trim().toLowerCase();
+  const list = posts.filter(p => !q || (p.title + ' ' + p.body).toLowerCase().includes(q));
+  if (!list.length) { $('list').innerHTML = `<p class="empty">${posts.length ? 'Nothing matches that search.' : 'No reflections yet.'}</p>`; return; }
+  let h = '', last = '';
+  for (const p of list) {
+    const mn = monthName(p.date);
+    if (mn !== last) { h += `${last ? '</ul>' : ''}<div class="month">${esc(mn)}</div><ul class="posts">`; last = mn; }
+    const long = p.body.length > 420, isOpen = open.has(p.id);
+    h += `<li><article id="${esc(p.id)}">
+      ${p.title ? `<h2 dir="auto">${esc(p.title)}</h2>` : ''}
+      <div class="meta">${esc(fmt(p.date))} · ${words(p.body)} words</div>
+      <div class="prose ${long && !isOpen ? 'excerpt' : ''}" dir="auto">${esc(p.body)}</div>
+      ${long && !isOpen ? `<button type="button" class="more" data-open="${esc(p.id)}">Continue reading</button>` : ''}
+    </article></li>`;
+  }
+  $('list').innerHTML = h + '</ul>';
+}
+$('list').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) { open.add(b.dataset.open); render(); } });
+$('q').addEventListener('input', render);
+
+fetch(API, { credentials: 'omit' })
+  .then(r => r.json())
+  .then(data => { posts = Array.isArray(data) ? data : []; render(); })
+  .catch(() => { $('list').innerHTML = '<p class="empty">Could not load reflections right now. Please refresh in a moment.</p>'; });
+}
+</script>
+</body>
+</html>
