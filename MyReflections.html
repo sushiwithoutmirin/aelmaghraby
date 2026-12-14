@@ -5,6 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Reflections</title>
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Inter:wght@400;500;600&family=Amiri&display=swap" rel="stylesheet">
+
+.cmts{margin-top:10px;padding:4px 0 4px 16px;border-left:2px solid var(--line)}
+.cmt{margin:10px 0 14px}.cmt b{font-weight:600}.cmt p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.cform{display:grid;gap:8px;margin-top:6px}
+.cform input,.cform textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg);color:inherit;font:16px Inter,sans-serif}
+.cform textarea{min-height:90px;resize:vertical}
+.cform button{justify-self:start;min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--acc);color:#1d1b24;font:600 15px Inter,sans-serif;cursor:pointer}
+.crow{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.cmsg{font-size:14px;color:var(--mute)}
+.hp{position:absolute;left:-9999px}
+  
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#16121b);--ink:light-dark(#1d1b24,#efeaf3);--mute:light-dark(#6b6475,#a79fb2);--plum:#3b2a4a;--acc:#ff7a59;--line:light-dark(#e6e0ec,#33293d)}
 *{box-sizing:border-box;min-width:0}
@@ -57,6 +67,7 @@ h2{font-size:24px;line-height:1.2;margin:0 0 2px;font-weight:500}
 <script>
 {
 const API = 'https://script.google.com/macros/s/AKfycbyfsxmc0lSzqjqQ7tlrYqzV8IlttQmwrXu4Ci4pIks4meXEGW8kWPAg6YaEkLj7C6g/exec?format=json';
+const EXEC = API.split('?')[0];
 let posts = [];
 const $ = id => document.getElementById(id);
 const parse = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
@@ -64,7 +75,23 @@ const fmt = s => parse(s).toLocaleDateString(undefined,{weekday:'long',month:'lo
 const monthName = s => parse(s).toLocaleDateString(undefined,{month:'long',year:'numeric'});
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const words = s => (s.trim().match(/\S+/g) || []).length;
-const open = new Set();
+const open = new Set(), openC = new Set();
+const shortDate = s => parse(s).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
+function commentsHtml(p){
+  const cs = p.comments || [], id = esc(p.id);
+  const label = cs.length ? cs.length + (cs.length > 1 ? ' comments' : ' comment') : 'Leave a comment';
+  if (!openC.has(p.id)) return `<button type="button" class="more" data-c="${id}">${label}</button>`;
+  return `<button type="button" class="more" data-c="${id}">Hide comments</button>
+  <div class="cmts">
+    ${cs.map(c => `<div class="cmt"><b dir="auto">${esc(c.name)}</b> <span class="meta">· ${esc(shortDate(c.date))}</span><p dir="auto">${esc(c.text)}</p></div>`).join('')}
+    <form class="cform" data-post="${id}">
+      <input name="cname" placeholder="Your name (optional)" maxlength="60" dir="auto" aria-label="Your name">
+      <textarea name="ctext" placeholder="Share a thought…" maxlength="2000" required dir="auto" aria-label="Comment"></textarea>
+      <input name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <div class="crow"><button type="submit">Post comment</button><span class="cmsg"></span></div>
+    </form>
+  </div>`;
+}
 
 function render(){
   const q = $('q').value.trim().toLowerCase();
@@ -80,11 +107,29 @@ function render(){
       <div class="meta">${esc(fmt(p.date))} · ${words(p.body)} words</div>
       <div class="prose ${long && !isOpen ? 'excerpt' : ''}" dir="auto">${esc(p.body)}</div>
       ${long && !isOpen ? `<button type="button" class="more" data-open="${esc(p.id)}">Continue reading</button>` : ''}
+          ${commentsHtml(p)}
     </article></li>`;
   }
   $('list').innerHTML = h + '</ul>';
 }
-$('list').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) { open.add(b.dataset.open); render(); } });
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('[data-open]'); if (b) { open.add(b.dataset.open); render(); return; }
+  const c = e.target.closest('[data-c]'); if (c) { openC.has(c.dataset.c) ? openC.delete(c.dataset.c) : openC.add(c.dataset.c); render(); }
+});
+$('list').addEventListener('submit', async e => {
+  const f = e.target.closest('.cform'); if (!f) return;
+  e.preventDefault();
+  const msg = f.querySelector('.cmsg'), btn = f.querySelector('button');
+  const data = { postId: f.dataset.post, name: f.elements.cname.value, text: f.elements.ctext.value, website: f.elements.website.value };
+  btn.disabled = true; msg.textContent = 'Sending…';
+  try {
+    const r = await fetch(EXEC, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(data) });
+    const j = await r.json();
+    if (j.ok) { f.reset(); msg.textContent = j.pending ? 'Thank you! Your comment will appear once approved.' : 'Thank you! Refresh to see your comment.'; }
+    else msg.textContent = 'Could not send. Please try again.';
+  } catch (err) { msg.textContent = 'Could not send. Please try again.'; }
+  btn.disabled = false;
+});
 $('q').addEventListener('input', render);
 
 fetch(API, { credentials: 'omit' })
